@@ -39,7 +39,6 @@ class DataProvider(ABC):
         time_to: date,
         locations: Point | list[Point],
         parameters: list[Parameter],
-        radius: float | None = None,
         quality: bool = False,
     ) -> LocationData | None:
         """Retrieve all data from a specified location and radius (in km).
@@ -50,7 +49,6 @@ class DataProvider(ABC):
             time_from (date): Start of the time range for which data should be retrieved.
             time_to (date): End of the time range for which data should be retrieved.
             locations (Point | list[Point]): List of locations for which data should be retrieved.
-            radius (float | None, optional): Radius in kilometers a location for which data should be retrieved. Defaults to None.
             parameters (list[Parameter]): List of parameters for which data should be retrieved.
             quality (bool, optional): Whether to include quality information for the retrieved data. Defaults to False.
 

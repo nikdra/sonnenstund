@@ -340,7 +340,6 @@ class _GeoSphereAustria(DataProvider):
         time_to: date,
         locations: Point | list[Point],
         parameters: list[Parameter],
-        radius: float | None = None,
         quality: bool = False,
     ) -> LocationData:
         """Return historical location data for requested locations.
@@ -350,8 +349,6 @@ class _GeoSphereAustria(DataProvider):
             time_to (date): End of the requested interval.
             locations (Point | list[Point]): One or more locations to query.
             parameters (list[Parameter]): Requested weather parameters.
-            radius (float | None, optional): Search radius in kilometers when a single
-                location is provided. Defaults to None.
             quality (bool, optional): Include quality information if available.
                 Defaults to False.
 
@@ -359,46 +356,19 @@ class _GeoSphereAustria(DataProvider):
             LocationData: Retrieved data container.
 
         Raises:
-            ValueError: For invalid combinations of locations and radius, or if
-                the location list is empty.
+            ValueError: If the location list is empty.
         """
         logger.info(
-            f"Getting historical location data from GeoSphere Austria API for time range {time_from} to {time_to}, locations: {locations}, parameters: {parameters}, radius: {radius}, quality: {quality}"
+            f"Getting historical location data from GeoSphere Austria API for time range {time_from} to {time_to}, locations: {locations}, parameters: {parameters}, quality: {quality}"
         )
         if isinstance(locations, Point):
             locations = [locations]
         if len(locations) == 0:
             raise ValueError("Location list cannot be empty.")
-        if radius is not None and radius < 0:
-            raise ValueError("Radius cannot be negative.")
-        if radius is not None and len(locations) > 1:
-            raise ValueError(
-                "Radius cannot be specified when multiple locations are provided."
-            )
-        if len(locations) == 1 and radius is None:
-            stations = list(_get_closest_station(location) for location in locations)
-            stations = [station for station in stations if station is not None]
-            return _get_data_for_stations(
-                stations, time_from, time_to, parameters=parameters, quality=quality
-            )
-        if len(locations) == 1 and radius is not None:
-            stations = _get_stations_within_radius(locations[0], radius)
-            return _get_data_for_stations(
-                stations, time_from, time_to, parameters=parameters, quality=quality
-            )
+        if len(locations) == 1:
+            pass
         if len(locations) > 1:
-            stations = []
-            for location in locations:
-                closest_station = _get_closest_station(location)
-                if closest_station is not None and closest_station not in stations:
-                    stations.append(closest_station)
-            return _get_data_for_stations(
-                stations,
-                time_from,
-                time_to,
-                parameters=parameters,
-                quality=quality,
-            )
+            pass
         logger.error(
             "Invalid combination of parameters provided for GeoSphere Austria API"
         )
