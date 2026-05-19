@@ -10,7 +10,7 @@ Supported regions/providers:
 
 |Country|Provider|
 |-|-|
-|Austria|[GeoSphere Austria](https://data.hub.geosphere.at/)
+|Austria|[GeoSphere Austria](https://data.hub.geosphere.at/)|
 
 If your location is not supported, you will get data from the closest supported region.
 
