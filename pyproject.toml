@@ -36,6 +36,7 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/nikdra/sonnenstund"
 Issues = "https://github.com/nikdra/sonnenstund/issues"
+Documentation = "https://sonnenstund.readthedocs.io/en/latest/index.html"
 
 [build-system]
 requires = ["setuptools>=80", "setuptools-scm[simple]>=9.2"]
