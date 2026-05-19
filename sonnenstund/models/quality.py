@@ -2,16 +2,13 @@ from enum import StrEnum, auto
 
 
 class Quality(StrEnum):
-    """Quality categories for weather data measurements.
-
-    Attributes:
-        HIGH: High-quality measurement.
-        MEDIUM: Medium-quality measurement.
-        LOW: Low-quality measurement.
-        UNKNOWN: Unknown or missing quality information.
-    """
+    """Quality categories for weather data measurements."""
 
     HIGH = auto()
+    """High-quality measurement."""
     MEDIUM = auto()
+    """Medium-quality measurement."""
     LOW = auto()
+    """Low-quality measurement."""
     UNKNOWN = auto()
+    """Unknown quality measurement."""

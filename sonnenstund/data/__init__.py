@@ -7,13 +7,10 @@ import pandas as pd
 
 
 class Parameter(StrEnum):
-    """Accepted query parameters for data providers.
-
-    Attributes:
-        SUN_HOURS: Number of hours the sun has shined.
-    """
+    """Accepted query parameters for data providers."""
 
     SUN_HOURS = auto()
+    """Number of hours the sun has shined."""
 
 
 class LocationData(ABC):
