@@ -67,6 +67,28 @@ def test_get_historical_location_data_multiple(locations: list[Point]):
     assert ["date", "geometry", "sun_hours"] == list(data.df.columns)
 
 
+def test_get_historical_location_data_single_parameter(location: Point):
+    data = geosphere_austria._GeoSphereAustria.get_historical_location_data(
+        datetime.combine(date(2020, 1, 1), datetime.min.time()),
+        datetime.combine(date(2020, 1, 31), datetime.min.time()),
+        location,
+        parameters=Parameter.SUN_HOURS,
+    )
+    assert len(data.df) == 31
+    assert ["date", "geometry", "sun_hours"] == list(data.df.columns)
+
+
+def test_get_historical_location_data_multiple_single_parameter(locations: list[Point]):
+    data = geosphere_austria._GeoSphereAustria.get_historical_location_data(
+        datetime.combine(date(2020, 1, 1), datetime.min.time()),
+        datetime.combine(date(2020, 1, 31), datetime.min.time()),
+        locations,
+        parameters=Parameter.SUN_HOURS,
+    )
+    assert len(data.df) == 62
+    assert ["date", "geometry", "sun_hours"] == list(data.df.columns)
+
+
 def test_get_historical_location_data_empty_locations():
     try:
         geosphere_austria._GeoSphereAustria.get_historical_location_data(

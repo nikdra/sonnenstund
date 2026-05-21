@@ -4,8 +4,6 @@ from geopandas import GeoDataFrame
 from datetime import date
 from enum import StrEnum, auto
 import pandas as pd
-from pyproj import Transformer
-from shapely.geometry import Point as ShapelyPoint
 
 
 class Point:
@@ -23,18 +21,6 @@ class Point:
     def lat_lon(self) -> str:
         """Return the latitude and longitude as a comma-separated string."""
         return f"{self.lat},{self.lon}"
-
-    @property
-    def gpd_point(self) -> ShapelyPoint:
-        """Return the point as a Shapely Point for use with GeoPandas."""
-        return ShapelyPoint(self.lon, self.lat)  # GeoPandas expects (lon, lat) order
-
-    def to_crs(self, crs: int) -> Point:
-        """Convert the point to a different coordinate reference system (CRS)."""
-
-        transformer = Transformer.from_crs(self.crs, crs, always_xy=True)
-        lon, lat = transformer.transform(self.lon, self.lat)
-        return Point(lat=lat, lon=lon, crs=crs)
 
 
 class Parameter(StrEnum):
