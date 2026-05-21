@@ -24,8 +24,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "docutils>=0.22.4",
     "ipykernel>=7.2.0",
-    "m2r2>=0.3.4",
+    "myst-parser>=5.1.0",
     "pre-commit>=4.5.1",
     "pytest>=9.0.3",
     "pytest-cov>=7.1.0",
