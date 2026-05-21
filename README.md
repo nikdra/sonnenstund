@@ -18,6 +18,15 @@ To run, this package requires an active internet connection.
 
 Data is either retured as a Pandas DataFrame or a GeoPandas GeoDataFrame.
 
+## TODOs
+
+- [ ] upload to pypi (extend pipeline)
+- [ ] use the package in another project
+- [ ] for plotting (just for testing), try to load shape file into the project from [statistik austria](https://data.statistik.gv.at/web/meta.jsp?dataset=OGDEXT_GEM_1)
+- [ ] pypi/release badge?
+- [ ] create client class for choosing best api for request
+- [ ] use aiohttp to make requests asynchronously
+
 ## Install
 
 From PyPI:

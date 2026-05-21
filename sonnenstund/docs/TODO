@@ -1,6 +1,0 @@
-[ ] upload to pypi (extend pipeline)
-[ ] use the package in another project
-[ ] for plotting (just for testing), try to load shape file into the project from [statistik austria](https://data.statistik.gv.at/web/meta.jsp?dataset=OGDEXT_GEM_1)
-[ ] pypi/release badge?
-[ ] create client class for choosing best api for request
-[ ] use aiohttp to make requests asynchronously
