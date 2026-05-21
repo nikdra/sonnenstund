@@ -1,222 +1,61 @@
-"""GeoSphere Austria provider implementation for historical weather data."""
+"""GeoSphere Austria provider implementation for historical weather data.
+
+This module provides a GeoSphere Austria data provider for retrieving
+historical timeseries weather data for one or more locations within Austria.
+"""
 
 from typing import Any, Self
 
 import requests
 import pandas as pd
 import geopandas as gpd
-from sonnenstund.data import LocationData, DataProvider, Parameter
+from sonnenstund.data import LocationData, DataProvider, Parameter, Point
+
+from shapely import Point as ShapelyPoint
 
 from datetime import date
-from shapely.geometry import Point
 
 from sonnenstund.models.geosphereaustria.model import (
     GeoJSONFeatureParameter,
-    StationHistoricalMetadataModel,
-    StationMetadata,
-    StationGeoJSONSerializer,
+    TimeseriesGeoJSONSerializer,
 )
-from functools import cache
-
-from geopy.distance import geodesic, Distance
 
 import logging
-
-from sonnenstund.models.quality import Quality
 
 logger = logging.getLogger(__name__)
 
 BASE_URL: str = "https://dataset.api.hub.geosphere.at/v1"
-
-# For all points, we store them in longitude, latitude format (EPSG:4326), which is the format used by GeoPandas
+"""Base endpoint for GeoSphere Austria dataset API calls."""
 
 PARAMETER_MAPPING: dict[Parameter, str] = {
-    Parameter.SUN_HOURS: "so_h",
+    Parameter.SUN_HOURS: "SA",
 }
-
-QUALITY_PARAMETER: dict[Parameter, str] = {Parameter.SUN_HOURS: "so_h_flag"}
+"""Mapping from internal Parameter enum values to GeoSphere Austria API parameter codes."""
 
 REVERSE_PARAMETER_MAPPING: dict[str, Parameter] = {
     v: k for k, v in PARAMETER_MAPPING.items()
 }
-REVERSE_QUALITY_PARAMETER_MAPPING: dict[str, str] = {
-    v: f"{k}_quality" for k, v in QUALITY_PARAMETER.items()
-}
-
-
-def _map_quality_flag(flag: float | None) -> Quality:
-    """Map an API quality flag to an internal Quality value.
-
-    Args:
-        flag (float | None): Raw quality flag from the API.
-
-    Returns:
-        Quality: Internal quality classification.
-    """
-    if flag is None:
-        return Quality.UNKNOWN
-    if flag < 10:
-        return Quality.LOW
-    if flag < 20:
-        return Quality.MEDIUM
-    return Quality.HIGH
-
+"""Reverse lookup for API parameter codes back to internal Parameter enum values."""
 
 PARAMETER_FUNCTIONS = {
-    "so_h": lambda x: (
-        x
-    ),  # sun hours are already in the correct format, so we can just return them as they are
-    "so_h_flag": _map_quality_flag,  # we need to map the quality flag to our internal quality representation
+    "SA": lambda x: x / 3600 if x is not None else None,
 }
+"""Conversion functions for API parameter values to internal units."""
 
 
-@cache
-def _station_historical_metadata() -> StationHistoricalMetadataModel:
-    """Fetch station historical metadata from the GeoSphere Austria API.
+class _GeoSphereAustriaTimeseriesLocationData(LocationData):
+    """Historical location data returned by the GeoSphere Austria provider for timeseries queries.
 
-    Returns:
-        StationHistoricalMetadataModel: Parsed station metadata response.
-
-    Raises:
-        Exception: Propagates any exception raised during the API request.
+    This class wraps a pandas DataFrame containing returned timeseries data and
+    provides accessors for both pandas and GeoPandas representations.
     """
-    logger.info("Fetching station historical metadata from GeoSphere Austria API")
-    try:
-        response = requests.get(
-            f"{BASE_URL}/station/historical/klima-v2-1d/metadata"
-        ).json()
-        return StationHistoricalMetadataModel(**response)
-    except Exception as e:
-        logger.error(
-            f"Error fetching station historical metadata from GeoSphere Austria API: {e}"
-        )
-        raise e
-
-
-@cache
-def _stations() -> list[StationMetadata]:
-    """Return active station metadata from cached API metadata.
-
-    Returns:
-        list[StationMetadata]: Active stations from GeoSphere Austria.
-    """
-    logger.info("Fetching station metadata from GeoSphere Austria API")
-    return [s for s in _station_historical_metadata().stations if s.is_active]
-
-
-@cache
-def _stations_locations() -> list[Point]:
-    """Return point geometries for each active station.
-
-    Returns:
-        list[Point]: Station locations in longitude/latitude order.
-    """
-    # GeoSphere Austria stores locations in latitude and longitude (EPSG:4326)
-    # GeoPandas stores locations in longitute, latitude format
-    logger.info("Extracting station locations from station metadata")
-    return [Point(station.lon, station.lat) for station in _stations()]
-
-
-def _distance(point1: Point, point2: Point) -> Distance:
-    """Return the geodesic distance between two points.
-
-    Args:
-        point1 (Point): First location in longitude/latitude order.
-        point2 (Point): Second location in longitude/latitude order.
-
-    Returns:
-        Distance: Geodesic distance between the two points.
-    """
-    logger.info(
-        f"Calculating geodesic distance between two points: {point1} and {point2}"
-    )
-    # Points must be in (latitude, longitude) format for geodesic distance calculation, but GeoPandas stores locations in longitute, latitude format
-    return geodesic((point1.y, point1.x), (point2.y, point2.x))
-
-
-def _nearest_points(point: Point, points: list[Point]) -> Point | None:
-    """Find the closest point from a list of candidate points.
-
-    Args:
-        point (Point): Reference location.
-        points (list[Point]): Candidate locations.
-
-    Returns:
-        Point | None: The nearest point, or None if no candidates are provided.
-    """
-    if len(points) == 0:
-        logger.info("No points provided to find nearest point, returning None")
-        return None
-    logger.info(f"Finding nearest points to a given location: {point}")
-    closest_point = None
-    closest_distance = None
-    for p in points:
-        distance = _distance(point, p)
-        if closest_distance is None or distance < closest_distance:
-            closest_distance = distance
-            closest_point = p
-    logger.info(
-        f"Closest point to {point} is {closest_point} with a distance of {closest_distance}"
-    )
-    return closest_point
-
-
-def _get_closest_station(location: Point) -> StationMetadata:
-    """Return the metadata for the station closest to the given location.
-
-    Args:
-        location (Point): Reference location in longitude/latitude order.
-
-    Returns:
-        StationMetadata: Metadata for the closest active station.
-
-    Raises:
-        ValueError: If no station can be found for the location.
-    """
-    logger.info(f"Finding closest station to location: {location}")
-    closest_station_location = _nearest_points(location, _stations_locations())
-    # pick first station with the same location as the closest station location (there can be multiple stations at the same location, but we only need one of them)
-    closest_station = next(
-        (
-            station
-            for station in _stations()
-            if Point(station.lon, station.lat) == closest_station_location
-        ),
-        None,
-    )
-    if closest_station is not None:
-        logger.info(f"Closest station to {location} is {closest_station.name}")
-        return closest_station
-    logger.error(f"No station found for location {location}")
-    raise ValueError(f"No station found for location {location}")
-
-
-def _get_stations_within_radius(
-    location: Point, radius: float
-) -> list[StationMetadata]:
-    """Returns a list of stations within the specified radius
-
-    Args:
-        location (Point): location from which to draw the radius (in EPSG:4326 format, i.e. latitude and longitude)
-        radius (float): radius in kilometers
-
-    Returns:
-        list[StationMetadata]: list of stations within the specified radius
-    """
-    logger.info(
-        f"Finding stations within a radius of {radius} km from location: {location}"
-    )
-    return [
-        station
-        for station, station_location in zip(_stations(), _stations_locations())
-        if _distance(location, station_location) <= radius
-    ]
-
-
-class _GeoSphereAustriaHistoricalStationLocationData(LocationData):
-    """Historical location data returned by the GeoSphere Austria provider."""
 
     def __init__(self, data: pd.DataFrame):
+        """Initialize the historical location data wrapper.
+
+        Args:
+            data (pd.DataFrame): DataFrame containing timeseries data and geometry.
+        """
         self.data = data
         super().__init__()
 
@@ -232,77 +71,85 @@ class _GeoSphereAustriaHistoricalStationLocationData(LocationData):
 
     @classmethod
     def _from_api_response(
-        cls, response: StationGeoJSONSerializer, api_parameters: set[str]
+        cls, response: TimeseriesGeoJSONSerializer, api_parameters: set[str]
     ) -> Self:
-        """Build a station location data container from API response data.
+        """Create a location data container from a GeoSphere Austria API response.
 
         Args:
-            response (StationGeoJSONSerializer): Parsed API response.
-            api_parameters (set[str]): API parameter keys contained in the response.
+            response (TimeseriesGeoJSONSerializer): Deserialized GeoJSON timeseries response from the API.
+            api_parameters (set[str]): Set of GeoSphere Austria API parameter codes requested.
 
         Returns:
-            _GeoSphereAustriaHistoricalStationLocationData: Data container with mapped values.
+            Self: Instance containing parsed timeseries data for all returned features.
         """
-        quality_parameters = {
-            p for p in api_parameters if p in REVERSE_QUALITY_PARAMETER_MAPPING
-        }
-        value_parameters = {p for p in api_parameters if p in REVERSE_PARAMETER_MAPPING}
 
         def _map_data(parameters: dict[str, GeoJSONFeatureParameter]) -> dict[str, Any]:
+            """Map API feature parameters to internal parameter values.
+
+            Args:
+                parameters (dict[str, GeoJSONFeatureParameter]): Parameters returned for a single feature.
+
+            Returns:
+                dict[str, Any]: Dictionary mapping internal Parameter keys to parsed values.
+            """
             data = {}
             for parameter, value in parameters.items():
-                if parameter in quality_parameters:
-                    data[REVERSE_QUALITY_PARAMETER_MAPPING[parameter]] = [
-                        PARAMETER_FUNCTIONS[parameter](v) for v in value.data
-                    ]
-                if parameter in value_parameters:
-                    data[REVERSE_PARAMETER_MAPPING[parameter]] = [
-                        PARAMETER_FUNCTIONS[parameter](v) for v in value.data
-                    ]
+                data[REVERSE_PARAMETER_MAPPING[parameter]] = [
+                    PARAMETER_FUNCTIONS[parameter](v) for v in value.data
+                ]
             return data
 
         dates = [t.date().isoformat() for t in response.timestamps]
         df = pd.DataFrame(
             columns=["date", "geometry"]
-            + [REVERSE_PARAMETER_MAPPING[p] for p in value_parameters]
-            + [REVERSE_QUALITY_PARAMETER_MAPPING[p] for p in quality_parameters]
+            + [REVERSE_PARAMETER_MAPPING[p] for p in api_parameters]
         )
         for feature in response.features:
-            geometry = Point(
-                *feature.geometry.coordinates[::-1]
-            )  # read coordinates in reverse order
+            geometry = ShapelyPoint(*feature.geometry.coordinates)
             data = _map_data(feature.properties.parameters)
             d = {"date": dates, "geometry": geometry, **data}
             df = pd.concat([df, pd.DataFrame(d)], ignore_index=True)
         return cls(df)
 
 
-def _get_data_for_stations(
-    stations: list[StationMetadata],
-    time_from: date,
-    time_to: date,
-    parameters: list[Parameter],
-    quality: bool = False,
-) -> _GeoSphereAustriaHistoricalStationLocationData:
-    """Query the GeoSphere Austria API to retrieve station data.
-
-    If a parameter is not supported by the API, it will be skipped and a warning will be logged.
-    If no valid parameters are provided, a ValueError will be raised.
+def _get_data_for_locations(
+    locations: list[Point], time_from: date, time_to: date, parameters: list[Parameter]
+) -> LocationData:
+    """Retrieve timeseries data for one or more locations from GeoSphere Austria.
 
     Args:
-        stations (list[StationMetadata]): Stations from which to retrieve data.
-        time_from (date): Start of the query interval.
-        time_to (date): End of the query interval.
-        parameters (list[Parameter]): Requested data parameters.
-        quality (bool, optional): Whether to include quality values. Defaults to False.
+        locations (list[Point]): One or more locations to query. Points are expected in WGS84 (EPSG:4326) coordinate reference system (CRS).
+        time_from (date): Start of the requested interval.
+        time_to (date): End of the requested interval.
+        parameters (list[Parameter]): Requested weather parameters.
+
+    Raises:
+        ValueError: If any location is outside of the bounding box of Austria, 46.16133 - 49.17754 °N, 9.393909 - 17.38218 °E (EPSG:4326).
+        ValueError: If no valid parameters are provided for the GeoSphere Austria API.
 
     Returns:
-        _GeoSphereAustriaHistoricalStationLocationData: The retrieved historical station data.
+        LocationData: Retrieved data container.
     """
+    # spartacus-v2-1d-1km
     logger.info(
-        f"Retrieving data for stations: {[station.name for station in stations]} from {time_from} to {time_to} for parameters: {parameters} with quality: {quality}"
+        f"Retrieving data for locations: {locations} from {time_from} to {time_to} for parameters: {parameters}"
     )
-    station_ids = ",".join([str(station.id) for station in stations])
+    # check if all locations are within the bounding box of Austria, 46.16133 - 49.17754 °N, 9.393909 - 17.38218 °E (EPSG:4326)
+    if any(loc.lat < 46.16133 or loc.lat > 49.17754 for loc in locations):
+        logger.error(
+            "One or more locations are outside of the bounding box of Austria, 46.16133 - 49.17754 °N, 9.393909 - 17.38218 °E (EPSG:4326)"
+        )
+        raise ValueError(
+            "One or more locations are outside of the bounding box of Austria, 46.16133 - 49.17754 °N, 9.393909 - 17.38218 °E (EPSG:4326)"
+        )
+    if any(loc.lon < 9.393909 or loc.lon > 17.38218 for loc in locations):
+        logger.error(
+            "One or more locations are outside of the bounding box of Austria, 46.16133 - 49.17754 °N, 9.393909 - 17.38218 °E (EPSG:4326)"
+        )
+        raise ValueError(
+            "One or more locations are outside of the bounding box of Austria, 46.16133 - 49.17754 °N, 9.393909 - 17.38218 °E (EPSG:4326)"
+        )
+    # map parameters to API parameters
     mapped_parameters: set[str] = set()
     for p in parameters:
         if p in PARAMETER_MAPPING:
@@ -313,21 +160,18 @@ def _get_data_for_stations(
             )
     if len(mapped_parameters) == 0:
         raise ValueError("No valid parameters provided for GeoSphere Austria API")
-    if quality:
-        for p in parameters:
-            if p in QUALITY_PARAMETER:
-                mapped_parameters.add(QUALITY_PARAMETER[p])
-            else:
-                logger.info(
-                    f"Quality information for parameter {p} not supported by GeoSphere Austria API, skipping"
-                )
+    # construct query URL
     parameters_str = ",".join(mapped_parameters)
-    query_url = f"{BASE_URL}/station/historical/klima-v2-1d?station_ids={station_ids}&parameters={parameters_str}&start={time_from.isoformat()}&end={time_to.isoformat()}"
+    location_str = "&lat_lon=".join(
+        [loc.lat_lon for loc in locations]
+    )  # lat, lon can be added multiple times to specify multiple locations
+    query_url = f"{BASE_URL}/timeseries/historical/spartacus-v2-1d-1km?lat_lon={location_str}&parameters={parameters_str}&start={time_from.isoformat()}&end={time_to.isoformat()}"
+    logger.info(f"Querying GeoSphere Austria API with URL: {query_url}")
     r = requests.get(query_url)
     r.raise_for_status()
     response = r.json()
-    return _GeoSphereAustriaHistoricalStationLocationData._from_api_response(
-        StationGeoJSONSerializer(**response), api_parameters=mapped_parameters
+    return _GeoSphereAustriaTimeseriesLocationData._from_api_response(
+        TimeseriesGeoJSONSerializer(**response), api_parameters=mapped_parameters
     )
 
 
@@ -339,37 +183,31 @@ class _GeoSphereAustria(DataProvider):
         time_from: date,
         time_to: date,
         locations: Point | list[Point],
-        parameters: list[Parameter],
-        quality: bool = False,
+        parameters: Parameter | list[Parameter],
     ) -> LocationData:
         """Return historical location data for requested locations.
 
         Args:
             time_from (date): Start of the requested interval.
             time_to (date): End of the requested interval.
-            locations (Point | list[Point]): One or more locations to query.
-            parameters (list[Parameter]): Requested weather parameters.
-            quality (bool, optional): Include quality information if available.
-                Defaults to False.
+            locations (Point | list[Point]): One or more locations to query. Points are expected in WGS84 (EPSG:4326) coordinate reference system (CRS).
+            parameters (Parameter | list[Parameter]): Requested weather parameters.
+
+        Raises:
+            ValueError: If the location list or parameter list is empty.
 
         Returns:
             LocationData: Retrieved data container.
-
-        Raises:
-            ValueError: If the location list is empty.
         """
         logger.info(
-            f"Getting historical location data from GeoSphere Austria API for time range {time_from} to {time_to}, locations: {locations}, parameters: {parameters}, quality: {quality}"
+            f"Getting historical location data from GeoSphere Austria API for time range {time_from} to {time_to}, locations: {locations}, parameters: {parameters}"
         )
         if isinstance(locations, Point):
             locations = [locations]
+        if isinstance(parameters, Parameter):
+            parameters = [parameters]
         if len(locations) == 0:
             raise ValueError("Location list cannot be empty.")
-        if len(locations) == 1:
-            pass
-        if len(locations) > 1:
-            pass
-        logger.error(
-            "Invalid combination of parameters provided for GeoSphere Austria API"
-        )
-        raise ValueError("Invalid combination of parameters.")
+        if len(parameters) == 0:
+            raise ValueError("Parameter list cannot be empty.")
+        return _get_data_for_locations(locations, time_from, time_to, parameters)

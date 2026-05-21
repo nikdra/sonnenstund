@@ -24,6 +24,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "ipykernel>=7.2.0",
     "m2r2>=0.3.4",
     "pre-commit>=4.5.1",
     "pytest>=9.0.3",

@@ -1,9 +1,40 @@
+from __future__ import annotations
 from abc import ABC, abstractmethod
 from geopandas import GeoDataFrame
 from datetime import date
-from shapely.geometry import Point
 from enum import StrEnum, auto
 import pandas as pd
+from pyproj import Transformer
+from shapely.geometry import Point as ShapelyPoint
+
+
+class Point:
+    """A simple Point class to represent a geographic location with latitude and longitude."""
+
+    def __init__(self, lat: float, lon: float, crs: int = 4326):
+        self.lat = lat
+        self.lon = lon
+        self.crs = crs
+
+    def __repr__(self):
+        return f"Point(lat={self.lat}, lon={self.lon}, crs={self.crs})"
+
+    @property
+    def lat_lon(self) -> str:
+        """Return the latitude and longitude as a comma-separated string."""
+        return f"{self.lat},{self.lon}"
+
+    @property
+    def gpd_point(self) -> ShapelyPoint:
+        """Return the point as a Shapely Point for use with GeoPandas."""
+        return ShapelyPoint(self.lon, self.lat)  # GeoPandas expects (lon, lat) order
+
+    def to_crs(self, crs: int) -> Point:
+        """Convert the point to a different coordinate reference system (CRS)."""
+
+        transformer = Transformer.from_crs(self.crs, crs, always_xy=True)
+        lon, lat = transformer.transform(self.lon, self.lat)
+        return Point(lat=lat, lon=lon, crs=crs)
 
 
 class Parameter(StrEnum):
@@ -38,8 +69,7 @@ class DataProvider(ABC):
         time_from: date,
         time_to: date,
         locations: Point | list[Point],
-        parameters: list[Parameter],
-        quality: bool = False,
+        parameters: Parameter | list[Parameter],
     ) -> LocationData | None:
         """Retrieve all data from a specified location and radius (in km).
         If the radius is None, data from the clostest location to the specified location will be retrieved.
@@ -50,7 +80,6 @@ class DataProvider(ABC):
             time_to (date): End of the time range for which data should be retrieved.
             locations (Point | list[Point]): List of locations for which data should be retrieved.
             parameters (list[Parameter]): List of parameters for which data should be retrieved.
-            quality (bool, optional): Whether to include quality information for the retrieved data. Defaults to False.
 
         Returns:
             LocationData | None: LocationData object containing the retrieved data, or None if no data is available.
