@@ -24,6 +24,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "ipykernel>=7.2.0",
     "m2r2>=0.3.4",
     "pre-commit>=4.5.1",
     "pytest>=9.0.3",
@@ -36,6 +37,7 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/nikdra/sonnenstund"
 Issues = "https://github.com/nikdra/sonnenstund/issues"
+Documentation = "https://sonnenstund.readthedocs.io/en/latest/index.html"
 
 [build-system]
 requires = ["setuptools>=80", "setuptools-scm[simple]>=9.2"]

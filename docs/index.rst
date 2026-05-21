@@ -3,14 +3,14 @@
    You can adapt this file completely to your liking, but it should at least
    contain the root `toctree` directive.
 
-.. mdinclude::
-   ../README.md
-
 .. warning::
 
    ``sonnenstund`` is developed in public, however it is a work in progress.
    Therefore, please bear in mind some features are still in development and
    **backwards compatibility is not likely to happen**.
+
+.. mdinclude::
+   ../README.md
 
 .. toctree::
    :hidden:
