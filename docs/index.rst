@@ -9,8 +9,9 @@
    Therefore, please bear in mind some features are still in development and
    **backwards compatibility is not likely to happen**.
 
-.. mdinclude::
+.. include::
    ../README.md
+   :parser: myst_parser.sphinx_
 
 .. toctree::
    :hidden:
