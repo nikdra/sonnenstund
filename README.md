@@ -1,6 +1,5 @@
 [![codecov](https://codecov.io/github/nikdra/sonnenstund/branch/main/graph/badge.svg?token=BSD520ROWN)](https://codecov.io/github/nikdra/sonnenstund)
 [![Tests](https://github.com/nikdra/sonnenstund/actions/workflows/tests.yaml/badge.svg?branch=main)](https://github.com/nikdra/sonnenstund/actions/workflows/tests.yaml)
-[![Publish Python 🐍 distribution 📦 to PyPI and TestPyPI](https://github.com/nikdra/sonnenstund/actions/workflows/publish-to-pypi.yaml/badge.svg?branch=main)](https://github.com/nikdra/sonnenstund/actions/workflows/publish-to-pypi.yaml)
 # sonnenstund
 Hours of Direct Sunlight in Your Area.
 
@@ -12,7 +11,7 @@ Supported regions/providers:
 |-|-|
 |Austria|[GeoSphere Austria](https://data.hub.geosphere.at/)|
 
-If your location is not supported, you will get data from the closest supported region.
+If your location is not supported, you will not get any data.
 
 To run, this package requires an active internet connection.
 
@@ -26,6 +25,7 @@ Data is either retured as a Pandas DataFrame or a GeoPandas GeoDataFrame.
 - [ ] pypi/release badge?
 - [ ] create client class for choosing best api for request
 - [ ] use aiohttp to make requests asynchronously
+- [ ] use mock library for tests?
 
 ## Install
 
